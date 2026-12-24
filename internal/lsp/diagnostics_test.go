@@ -280,3 +280,35 @@ func TestDiagnoseDistinctPropertiesAndRepeatedRequisites(t *testing.T) {
 		t.Fatalf("valid properties and repeated requisite blocks must not produce diagnostics: %v", diagnostics)
 	}
 }
+
+func TestDiagnoseMalformedRequisites(t *testing.T) {
+	source := "steps:\n  example:\n    file.exists:\n      - name: /tmp/example\n      - requisites: invalid\n"
+	handler := NewHandler(schema.DefaultRegistry())
+	diagnostics := handler.diagnose(&document{content: source, recipe: recipe.Parse([]byte(source))})
+	if len(diagnostics) != 1 {
+		t.Fatalf("expected one diagnostic, got %v", diagnostics)
+	}
+	diagnostic := diagnostics[0]
+	if diagnostic.Message != protocol.String("requisites must be a list") || diagnostic.Severity != protocol.DiagnosticSeverityError {
+		t.Fatalf("unexpected diagnostic: %v", diagnostic)
+	}
+	if diagnostic.Range.Start.Line != 4 || diagnostic.Range.Start.Character != 20 {
+		t.Fatalf("expected diagnostic at malformed requisite value, got %v", diagnostic.Range)
+	}
+}
+
+func TestDiagnoseMalformedIncludeEntry(t *testing.T) {
+	h := NewHandler(schema.DefaultRegistry())
+	src := "include:\n  - {}\n"
+	diags := h.diagnose(&document{content: src, recipe: recipe.Parse([]byte(src))})
+	if len(diags) != 1 {
+		t.Fatalf("expected one diagnostic, got %v", diags)
+	}
+	diag := diags[0]
+	if diagnosticText(diag.Message) != "include entries must be non-empty strings" || diag.Severity != protocol.DiagnosticSeverityError {
+		t.Errorf("unexpected diagnostic: %+v", diag)
+	}
+	if diag.Range.Start.Line != 1 || diag.Range.Start.Character != 4 {
+		t.Errorf("unexpected diagnostic position: %+v", diag.Range)
+	}
+}
